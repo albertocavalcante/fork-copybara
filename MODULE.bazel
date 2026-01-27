@@ -25,37 +25,34 @@ bazel_dep(name = "zstd-jni", version = "1.5.6-9")
 # GraalVM Native Image Support
 # =============================================================================
 #
-# STATUS: DISABLED - rules_graalvm is incompatible with Bazel 9
+# STATUS: ENABLED via fork with Bazel 9 compatibility fixes
 #
-# Known Issues:
-#   - JavaInfo not defined (needs explicit load from @rules_java)
+# Fork: https://github.com/albertocavalcante/fork-rules_graalvm
+# Branch: bazel9-compat
+#
+# Fixes applied in fork:
+#   - JavaInfo explicitly loaded from @rules_java//java/common:java_info.bzl
+#   - CcInfo explicitly loaded from @rules_cc//cc/common:cc_info.bzl
+#   - rules_cc moved from dev_dependency to regular dependency
+#
+# Remaining workaround in .bazelrc:
 #   - ctx.resolve_tools deprecated in Bazel 8+ (issue #555)
-#   - BCR version 0.11.1 is outdated, 0.11.2 not published (issue #401)
+#     -> build --noincompatible_disallow_ctx_resolve_tools
 #
-# Tracking:
-#   - https://github.com/sgammon/rules_graalvm/issues/555 (Bazel 8+ compat)
-#   - https://github.com/sgammon/rules_graalvm/issues/401 (BCR update)
-#   - https://github.com/sgammon/rules_graalvm (upstream repo)
+# Upstream tracking:
+#   - https://github.com/sgammon/rules_graalvm/pull/572 (JavaInfo fix PR)
+#   - https://github.com/sgammon/rules_graalvm/issues/555 (ctx.resolve_tools)
+#   - https://github.com/sgammon/rules_graalvm/issues/401 (BCR update needed)
+#   - https://github.com/bazelbuild/bazel/issues/27010 (Bazel 9 provider changes)
 #
-# Current Workaround:
-#   Native image builds use GitHub Actions with graalvm/setup-graalvm action.
-#   Config files in graalvm/ directory are used by the native-image CLI.
-#
-# To re-enable when fixed:
-#   1. Uncomment bazel_dep below
-#   2. Uncomment gvm extension at bottom of file
-#   3. Uncomment native_image rules in graalvm/BUILD
-#   4. Test: bazel build //graalvm:copybara-native
-#
-# bazel_dep(name = "rules_graalvm", version = "0.11.1")
-#
-# # If BCR is still outdated, use git_override:
-# # git_override(
-# #     module_name = "rules_graalvm",
-# #     remote = "https://github.com/sgammon/rules_graalvm.git",
-# #     commit = "LATEST_COMMIT_SHA",
-# # )
 # =============================================================================
+bazel_dep(name = "rules_graalvm", version = "0.11.1")
+
+git_override(
+    module_name = "rules_graalvm",
+    remote = "https://github.com/albertocavalcante/fork-rules_graalvm.git",
+    commit = "b9d7744",  # bazel9-compat branch
+)
 
 
 single_version_override(
@@ -63,6 +60,13 @@ single_version_override(
     patch_strip = 1,
     patches = ["//third_party:rules_jvm_external_6.5.patch"],
     version = "6.5",
+)
+
+# Bazel 9 compatibility: rules_foreign_cc 0.10.1 uses removed API
+# incompatible_use_toolchain_transition was removed in Bazel 8
+single_version_override(
+    module_name = "rules_foreign_cc",
+    version = "0.15.1",
 )
 
 
@@ -258,17 +262,18 @@ use_repo(
 use_repo(maven, "maven")
 
 # =============================================================================
-# GraalVM Toolchain (DISABLED - see notes above)
+# GraalVM Toolchain
 # =============================================================================
-# Uncomment when rules_graalvm is fixed for Bazel 9:
-#
-# gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
-# gvm.graalvm(
-#     name = "graalvm",
-#     distribution = "ce",  # Community Edition (or "oracle" for Oracle GraalVM)
-#     java_version = "21",
-#     version = "21.0.2",
-# )
-# use_repo(gvm, "graalvm")
-# register_toolchains("@graalvm//:jvm")
+gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
+gvm.graalvm(
+    name = "graalvm",
+    distribution = "ce",  # Community Edition (or "oracle" for Oracle GraalVM)
+    java_version = "21",
+    version = "21.0.2",
+)
+use_repo(gvm, "graalvm", "graalvm_toolchains")
+
+# Register toolchains for native-image builds
+register_toolchains("@graalvm_toolchains//:toolchain")      # Java toolchain
+register_toolchains("@graalvm_toolchains//:toolchain_gvm")  # GraalVM native-image toolchain
 # =============================================================================
