@@ -152,7 +152,7 @@ maven.install(
         "com.google.code.gson:gson:2.11.0",
         "com.google.code.java-allocation-instrumenter:java-allocation-instrumenter:3.3.0",
         "com.google.errorprone:error_prone_annotation:2.30.0",
-        "com.google.errorprone:error_prone_annotations:2.30.0",
+        "com.google.errorprone:error_prone_annotations:2.44.0",
         "com.google.errorprone:error_prone_check_api:2.30.0",
         "com.google.errorprone:error_prone_core:2.30.0",
         "com.google.errorprone:error_prone_type_annotations:2.30.0",
