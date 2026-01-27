@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   setup-and-push:
+    # Only run on upstream google/copybara repo, skip on forks
+    if: github.repository == 'google/copybara'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

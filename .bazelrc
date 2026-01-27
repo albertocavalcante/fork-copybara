@@ -21,6 +21,23 @@ build --tool_java_runtime_version=remotejdk_21
 test --tool_java_runtime_version=remotejdk_21
 
 ################################################################################
+# Bazel 9 Compatibility
+################################################################################
+# Enable auto-loading of native rule symbols that Bazel 9 no longer exports
+# See: https://github.com/bazelbuild/bazel/issues/24235
+#      https://blog.aspect.build/bazel-9-protobuf
+build --incompatible_autoload_externally=+@rules_java,+@rules_cc,+@rules_python,+@rules_shell,+@protobuf,+@rules_proto
+build --noincompatible_disable_autoloads_in_main_repo
+
+################################################################################
+# GraalVM Native Image (rules_graalvm)
+################################################################################
+# Workaround for https://github.com/sgammon/rules_graalvm/issues/555
+# ctx.resolve_tools is deprecated in Bazel 8+, but rules_graalvm still uses it
+# TODO: Remove when rules_graalvm is updated to not use ctx.resolve_tools
+build --noincompatible_disallow_ctx_resolve_tools
+
+################################################################################
 # User bazel configuration
 ################################################################################
 

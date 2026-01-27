@@ -247,5 +247,6 @@ java_library(
 # is fixed
 exports_files([
     "bazel.patch",
+    "io_bazel_starlark_annot.patch",
     "rules_jvm_external_6.5.patch",
 ])

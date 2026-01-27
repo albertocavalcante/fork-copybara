@@ -1,0 +1,70 @@
+--- a/src/main/java/net/starlark/java/annot/BUILD
++++ b/src/main/java/net/starlark/java/annot/BUILD
+@@ -27,5 +27,6 @@ java_library(
+     visibility = ["//src/main/java/net/starlark/java/annot/processor:__pkg__"],
+     deps = [
+         "//third_party:guava",
++        "//third_party:error_prone_annotations",
+         "//third_party:jsr305",
+     ],
+ )
+--- a/src/main/java/com/google/devtools/build/lib/util/BUILD
++++ b/src/main/java/com/google/devtools/build/lib/util/BUILD
+@@ -17,6 +17,7 @@ java_library(
+     name = "logging",
+     srcs = ["LoggingUtil.java"],
+     deps = [
++        "//third_party:error_prone_annotations",
+         "//third_party:guava",
+         "//third_party:jsr305",
+     ],
+ )
+--- a/third_party/BUILD
++++ b/third_party/BUILD
+@@ -309,43 +309,10 @@
+     actual = "@maven//:com_github_ben_manes_caffeine_caffeine",
+ )
+
+-# When using new classes from this dependency, make sure to update fastutil.proguard.
+-java_import(
++# Simplified fastutil - skip stripping for copybara fork
++alias(
+     name = "fastutil",
+-    jars = [":fastutil_stripped_jar"],
+-)
+-
+-genrule(
+-    name = "fastutil_stripped_jar",
+-    srcs = [
+-        "@maven//:it_unimi_dsi_fastutil_file",
+-        "@rules_java//toolchains:platformclasspath_nostrip",
+-    ],
+-    outs = ["fastutil-stripped.jar"],
+-    # ProGuard output is silenced below because it prints
+-    # ...
+-    # Caused by: java.net.UnknownHostException: bk-docker-3gmr: Temporary failure in name resolution
+-    # ...
+-    # when running in the Bazel sandbox, which throws off bazel_determinism_test.
+-    cmd = """
+-    $(location :proguard) \
+-        -injars $(execpath @maven//:it_unimi_dsi_fastutil_file) \
+-        -outjars $@ \
+-        -libraryjars $(execpath @rules_java//toolchains:platformclasspath_nostrip) \
+-        @$(location //tools:fastutil.proguard) > /dev/null
+-    # Null out the file times stored in the jar to make the output reproducible.
+-    TMPDIR=$$(mktemp -d)
+-    trap 'rm -rf $$TMPDIR' EXIT
+-    unzip -q $@ -d $$TMPDIR
+-    rm $@
+-    find $$TMPDIR -type f -print0 | xargs -0 touch -t 198001010000.00
+-    OUTPUT="$$(pwd)/$@"
+-    (cd $$TMPDIR && find . -type f | LC_ALL=C sort | zip -qDX0r@ "$$OUTPUT")
+-    """,
+-    tools = [
+-        ":proguard",
+-        "//tools:fastutil.proguard",
+-    ],
++    actual = "@maven//:it_unimi_dsi_fastutil",
+ )
+
+ java_binary(

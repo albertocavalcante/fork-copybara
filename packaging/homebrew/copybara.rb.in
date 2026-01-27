@@ -1,0 +1,34 @@
+class Copybara < Formula
+  desc "Tool for transforming and moving code between repositories"
+  homepage "https://github.com/google/copybara"
+  version "${VERSION}"
+  license "Apache-2.0"
+
+  # Native binaries from fork with GraalVM Native Image
+  # Auto-updated by CI - do not edit manually
+  on_macos do
+    # Only Apple Silicon supported - Intel Macs can use Rosetta 2
+    url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-darwin-arm64.gz"
+    sha256 "${SHA256_DARWIN_ARM64}"
+  end
+
+  on_linux do
+    if Hardware::CPU.arm?
+      url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-linux-arm64.gz"
+      sha256 "${SHA256_LINUX_ARM64}"
+    else
+      url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-linux-x64.gz"
+      sha256 "${SHA256_LINUX_X64}"
+    end
+  end
+
+  def install
+    # The download is a gzipped binary, gunzip extracts it
+    bin.install "copybara"
+  end
+
+  test do
+    # Basic smoke test
+    assert_match "copybara", shell_output("#{bin}/copybara --help", 2)
+  end
+end
