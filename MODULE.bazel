@@ -69,6 +69,16 @@ single_version_override(
     version = "0.15.1",
 )
 
+# Bazel 9 compatibility: grpc-java needs ProtoInfo explicitly loaded
+# See: https://github.com/grpc/grpc-java/issues/11152
+# Patch adds: load("@rules_proto//proto:defs.bzl", "ProtoInfo")
+single_version_override(
+    module_name = "grpc-java",
+    patch_strip = 1,
+    patches = ["//third_party/patches:grpc-java-combined.patch"],
+    version = "1.71.0",
+)
+
 
 non_module_deps = use_extension("//:repositories.bzl", "non_module_deps")
 use_repo(non_module_deps, "io_bazel")
