@@ -7,13 +7,9 @@ class Copybara < Formula
   # Native binaries from fork with GraalVM Native Image
   # Auto-updated by CI - do not edit manually
   on_macos do
-    if Hardware::CPU.arm?
-      url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-darwin-arm64.gz"
-      sha256 "${SHA256_DARWIN_ARM64}"
-    else
-      url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-darwin-x64.gz"
-      sha256 "${SHA256_DARWIN_X64}"
-    end
+    # Only Apple Silicon supported - Intel Macs can use Rosetta 2
+    url "https://github.com/albertocavalcante/fork-copybara/releases/download/v#{version}/copybara-darwin-arm64.gz"
+    sha256 "${SHA256_DARWIN_ARM64}"
   end
 
   on_linux do

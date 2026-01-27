@@ -91,9 +91,6 @@ jobs:
           - os: macos-14
             platform: darwin-arm64
             artifact: copybara-darwin-arm64
-          - os: macos-15
-            platform: darwin-x64
-            artifact: copybara-darwin-x64
           - os: windows-latest
             platform: windows-x64
             artifact: copybara-windows-x64
@@ -322,7 +319,6 @@ jobs:
             | Linux x64 | `copybara-linux-x64.gz` | Standard Linux binary |
             | Linux ARM64 | `copybara-linux-arm64.gz` | For ARM64 Linux (AWS Graviton, etc.) |
             | Linux x64 Static | `copybara-linux-x64-static.gz` | Statically linked (musl, portable) |
-            | macOS x64 | `copybara-darwin-x64.gz` | Intel Mac |
             | macOS ARM64 | `copybara-darwin-arm64.gz` | Apple Silicon (M1/M2/M3) |
             | Windows x64 | `copybara-windows-x64.zip` | Windows binary |
 
@@ -405,11 +401,10 @@ jobs:
         run: |
           # Extract SHA256 from checksum files
           SHA256_DARWIN_ARM64=$(cat artifacts/copybara-darwin-arm64/copybara-darwin-arm64.gz.sha256 | awk '{print $1}')
-          SHA256_DARWIN_X64=$(cat artifacts/copybara-darwin-x64/copybara-darwin-x64.gz.sha256 | awk '{print $1}')
           SHA256_LINUX_ARM64=$(cat artifacts/copybara-linux-arm64/copybara-linux-arm64.gz.sha256 | awk '{print $1}')
           SHA256_LINUX_X64=$(cat artifacts/copybara-linux-x64/copybara-linux-x64.gz.sha256 | awk '{print $1}')
           VERSION="${{ steps.version.outputs.version }}"
-          export SHA256_DARWIN_ARM64 SHA256_DARWIN_X64 SHA256_LINUX_ARM64 SHA256_LINUX_X64 VERSION
+          export SHA256_DARWIN_ARM64 SHA256_LINUX_ARM64 SHA256_LINUX_X64 VERSION
 
           # Generate formula from template
           envsubst < packaging/homebrew/copybara.rb.in > copybara.rb
