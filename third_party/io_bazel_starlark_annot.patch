@@ -10,11 +10,11 @@
  )
 --- a/src/main/java/com/google/devtools/build/lib/util/BUILD
 +++ b/src/main/java/com/google/devtools/build/lib/util/BUILD
-@@ -19,6 +19,7 @@ java_library(
+@@ -17,6 +17,7 @@ java_library(
+     name = "logging",
      srcs = ["LoggingUtil.java"],
      deps = [
-         "//third_party:guava",
 +        "//third_party:error_prone_annotations",
+         "//third_party:guava",
          "//third_party:jsr305",
      ],
- )
