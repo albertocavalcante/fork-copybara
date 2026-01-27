@@ -247,6 +247,10 @@ maven.install(
         "com.google.protobuf:protobuf-java",
         "com.google.protobuf:protobuf-javalite",
     ],
+    # Force explicit versions to win over transitive deps - needed for Guava JRE
+    # variant (io_bazel requires com.google.common.base.Supplier to extend
+    # java.util.function.Supplier, which only works with -jre, not -android)
+    version_conflict_policy = "pinned",
     repositories = [
         "https://repo1.maven.org/maven2",
     ],
