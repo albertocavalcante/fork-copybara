@@ -218,6 +218,11 @@
     "allDeclaredMethods": true
   },
   {
+    "name": "com.beust.jcommander.validators.NoValidator",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true
+  },
+  {
     "name": "com.beust.jcommander.validators.PositiveInteger",
     "allDeclaredConstructors": true,
     "allDeclaredMethods": true
