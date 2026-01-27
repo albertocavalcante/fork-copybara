@@ -4,21 +4,21 @@ module(
     compatibility_level = 0,
 )
 
-bazel_dep(name = "bazel_skylib", version = "1.8.1")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "blake3", version = "1.5.1.bcr.1")
 bazel_dep(name = "buildifier_prebuilt", version = "6.4.0")
 bazel_dep(name = "grpc", version = "1.73.1", repo_name = "com_github_grpc_grpc")
 bazel_dep(name = "grpc-java", version = "1.78.0")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "protobuf", version = "32.1", repo_name = "com_google_protobuf")
-bazel_dep(name = "rules_cc", version = "0.2.13")
+bazel_dep(name = "rules_cc", version = "0.2.14")
 bazel_dep(name = "rules_java", version = "9.0.3")
-bazel_dep(name = "rules_jvm_external", version = "6.5")
+bazel_dep(name = "rules_jvm_external", version = "6.9")
 bazel_dep(name = "rules_license", version = "1.0.0")
-bazel_dep(name = "rules_shell", version = "0.3.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
 
 bazel_dep(name = "rules_pkg", version = "1.0.1")
-bazel_dep(name = "rules_python", version = "1.4.1")
+bazel_dep(name = "rules_python", version = "1.7.0")
 bazel_dep(name = "zstd-jni", version = "1.5.6-9")
 
 # =============================================================================
@@ -55,12 +55,13 @@ git_override(
 )
 
 
-single_version_override(
-    module_name = "rules_jvm_external",
-    patch_strip = 1,
-    patches = ["//third_party:rules_jvm_external_6.5.patch"],
-    version = "6.5",
-)
+# Patch removed - 6.9 includes vendoring support natively
+# single_version_override(
+#     module_name = "rules_jvm_external",
+#     patch_strip = 1,
+#     patches = ["//third_party:rules_jvm_external_6.5.patch"],
+#     version = "6.9",
+# )
 
 # Bazel 9 compatibility: rules_foreign_cc 0.10.1 uses removed API
 # incompatible_use_toolchain_transition was removed in Bazel 8
@@ -87,7 +88,8 @@ maven.install(
         "com.google.auto.value:auto-value:1.11.0",
         "com.google.auto:auto-common:1.2.2",
         "com.google.code.findbugs:jsr305:3.0.2",
-        "com.google.code.gson:gson:2.10.1",
+        "com.google.code.gson:gson:2.11.0",
+        "com.google.errorprone:error_prone_annotations:2.44.0",
         "com.google.errorprone:error_prone_type_annotations:2.20.0",
         "com.google.flogger:flogger-system-backend:0.7.4",
         "com.google.flogger:flogger:0.7.4",
@@ -124,6 +126,7 @@ maven.install(
         "org.tukaani:xz:1.9"
     ],
     fail_if_repin_required = True,
+    version_conflict_policy = "pinned",
     repositories = [
         "https://repo1.maven.org/maven2",
         "https://maven.google.com",
@@ -267,6 +270,18 @@ use_repo(
 )
 
 use_repo(maven, "maven")
+
+# Force error_prone_annotations to 2.44.0 (needed for @Keep annotation in io_bazel)
+maven.override(
+    coordinates = "com.google.errorprone:error_prone_annotations",
+    target = "@copybara_maven//:com_google_errorprone_error_prone_annotations",
+)
+
+# Force gson to 2.11.0+ (needed for Strictness enum in io_bazel)
+maven.override(
+    coordinates = "com.google.code.gson:gson",
+    target = "@copybara_maven//:com_google_code_gson_gson",
+)
 
 # =============================================================================
 # GraalVM Toolchain
