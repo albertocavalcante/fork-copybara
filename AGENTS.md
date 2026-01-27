@@ -15,26 +15,26 @@ v{YYYYMMDD}-{author}.{branch}.{seq}
 | Component | Description | Example |
 |-----------|-------------|---------|
 | `YYYYMMDD` | Date in ISO format | `20260127` |
-| `author` | Who triggered the build (person or agent) | `alberto`, `agent`, `ci` |
+| `author` | The human owner's name or `ci` for automated builds | `alberto`, `ci` |
 | `branch` | Branch name or feature being built | `native-image`, `main`, `fix-logging` |
 | `seq` | Sequential number for same-day builds (optional) | `1`, `2`, `3` |
 
-**IMPORTANT:** Never use "claude" or other AI model names as the author. Use `agent` for AI-assisted builds or the human owner's name (e.g., `alberto`).
+**IMPORTANT:** Always use the human owner's name (e.g., `alberto`) as the author. Never use AI model names like "claude", "copilot", "agent", etc. The human is responsible for the release, not the AI assistant.
 
 ### Examples
 
 ```bash
-# Manual release by alberto from native-image branch
+# Release from native-image branch
 v20260127-alberto.native-image.1
-
-# Agent-assisted build for testing reflection config fix
-v20260127-agent.native-image.1
 
 # CI automated weekly build
 v20260127-ci.main
 
 # Second build on same day
 v20260127-alberto.native-image.2
+
+# Fix for logging issue
+v20260127-alberto.fix-logging.1
 ```
 
 ### Creating Tags
