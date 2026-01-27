@@ -15,9 +15,11 @@ v{YYYYMMDD}-{author}.{branch}.{seq}
 | Component | Description | Example |
 |-----------|-------------|---------|
 | `YYYYMMDD` | Date in ISO format | `20260127` |
-| `author` | Who triggered the build (person or agent) | `alberto`, `claude`, `ci` |
+| `author` | Who triggered the build (person or agent) | `alberto`, `agent`, `ci` |
 | `branch` | Branch name or feature being built | `native-image`, `main`, `fix-logging` |
 | `seq` | Sequential number for same-day builds (optional) | `1`, `2`, `3` |
+
+**IMPORTANT:** Never use "claude" or other AI model names as the author. Use `agent` for AI-assisted builds or the human owner's name (e.g., `alberto`).
 
 ### Examples
 
@@ -25,8 +27,8 @@ v{YYYYMMDD}-{author}.{branch}.{seq}
 # Manual release by alberto from native-image branch
 v20260127-alberto.native-image.1
 
-# Agent-triggered build for testing reflection config fix
-v20260127-claude.native-image.1
+# Agent-assisted build for testing reflection config fix
+v20260127-agent.native-image.1
 
 # CI automated weekly build
 v20260127-ci.main
