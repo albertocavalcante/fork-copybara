@@ -17,9 +17,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g., v20250126-alberto.1)'
+        description: "Version tag (e.g., v20260127-alberto.native-image.1)"
         required: true
         type: string
+
+# Cancel in-progress runs for the same ref
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -27,26 +32,29 @@ permissions:
   attestations: write
 
 env:
-  GRAALVM_VERSION: '21'
-  GRAALVM_DISTRIBUTION: 'graalvm-community'
+  GRAALVM_VERSION: "23"
+  GRAALVM_DISTRIBUTION: "graalvm"
+  JAVA_VERSION: "23"
 
 jobs:
-  # Build JAR first (needed for tracing agent if we want to regenerate configs)
+  # Build JAR first (needed for native-image)
   build-jar:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
 
       - name: Setup Bazel
-        uses: bazel-contrib/setup-bazel@0.18.0
+        uses: bazel-contrib/setup-bazel@0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}
@@ -82,13 +90,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux-x64
             artifact: copybara-linux-x64
           - os: ubuntu-24.04-arm
             platform: linux-arm64
             artifact: copybara-linux-arm64
-          - os: macos-14
+          - os: macos-15
             platform: darwin-arm64
             artifact: copybara-darwin-arm64
           - os: windows-latest
@@ -96,7 +104,8 @@ jobs:
             artifact: copybara-windows-x64
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -106,7 +115,8 @@ jobs:
           name: copybara-jar
           path: jar/
 
-      - uses: graalvm/setup-graalvm@v1
+      - name: Setup GraalVM
+        uses: graalvm/setup-graalvm@v1
         with:
           java-version: ${{ env.GRAALVM_VERSION }}
           distribution: ${{ env.GRAALVM_DISTRIBUTION }}
@@ -184,10 +194,11 @@ jobs:
           Compress-Archive -Path copybara.exe -DestinationPath copybara-${{ matrix.platform }}.zip
           (Get-FileHash -Algorithm SHA256 copybara-${{ matrix.platform }}.zip).Hash.ToLower() + "  copybara-${{ matrix.platform }}.zip" | Out-File -Encoding ascii copybara-${{ matrix.platform }}.zip.sha256
 
-      - uses: actions/attest-build-provenance@v2
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         with:
-          subject-path: 'artifacts/copybara-${{ matrix.platform }}.*'
+          subject-path: "artifacts/copybara-${{ matrix.platform }}.*"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -202,11 +213,12 @@ jobs:
   # See: https://github.com/oracle/graal/issues/10018
   build-native-static:
     needs: build-jar
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -216,12 +228,13 @@ jobs:
           name: copybara-jar
           path: jar/
 
-      - uses: graalvm/setup-graalvm@v1
+      - name: Setup GraalVM with musl
+        uses: graalvm/setup-graalvm@v1
         with:
           java-version: ${{ env.GRAALVM_VERSION }}
           distribution: ${{ env.GRAALVM_DISTRIBUTION }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          native-image-musl: 'true'
+          native-image-musl: "true"
 
       - name: Build static native image
         run: |
@@ -251,10 +264,11 @@ jobs:
           gzip -c copybara > copybara-linux-x64-static.gz
           sha256sum copybara-linux-x64-static.gz > copybara-linux-x64-static.gz.sha256
 
-      - uses: actions/attest-build-provenance@v2
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         with:
-          subject-path: 'artifacts/copybara-linux-x64-static.*'
+          subject-path: "artifacts/copybara-linux-x64-static.*"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -268,9 +282,10 @@ jobs:
   release:
     needs: [build-jar, build-native, build-native-static]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Get version
         id: version
@@ -319,7 +334,7 @@ jobs:
             | Linux x64 | `copybara-linux-x64.gz` | Standard Linux binary |
             | Linux ARM64 | `copybara-linux-arm64.gz` | For ARM64 Linux (AWS Graviton, etc.) |
             | Linux x64 Static | `copybara-linux-x64-static.gz` | Statically linked (musl, portable) |
-            | macOS ARM64 | `copybara-darwin-arm64.gz` | Apple Silicon (M1/M2/M3) |
+            | macOS ARM64 | `copybara-darwin-arm64.gz` | Apple Silicon (M1/M2/M3/M4) |
             | Windows x64 | `copybara-windows-x64.zip` | Windows binary |
 
             > Note: ARM64 static builds not available (GraalVM limitation, see [#10018](https://github.com/oracle/graal/issues/10018))
@@ -360,10 +375,11 @@ jobs:
   # Update Homebrew tap with new release
   update-homebrew:
     needs: release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Download release artifacts for checksums
         uses: actions/download-artifact@v4
