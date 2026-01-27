@@ -8,3 +8,13 @@
          "//third_party:jsr305",
      ],
  )
+--- a/src/main/java/com/google/devtools/build/lib/util/BUILD
++++ b/src/main/java/com/google/devtools/build/lib/util/BUILD
+@@ -19,6 +19,7 @@ java_library(
+     srcs = ["LoggingUtil.java"],
+     deps = [
+         "//third_party:guava",
++        "//third_party:error_prone_annotations",
+         "//third_party:jsr305",
+     ],
+ )
