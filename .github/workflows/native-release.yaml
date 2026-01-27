@@ -191,20 +191,12 @@ jobs:
           retention-days: 5
 
   # Build static Linux binaries (musl)
+  # NOTE: Static musl builds only supported on x86_64, not ARM64
+  # See: https://github.com/oracle/graal/issues/10018
   build-native-static:
     needs: build-jar
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux-x64-static
-            artifact: copybara-linux-x64-static
-          - os: ubuntu-24.04-arm
-            platform: linux-arm64-static
-            artifact: copybara-linux-arm64-static
 
     steps:
       - uses: actions/checkout@v4
@@ -249,20 +241,20 @@ jobs:
       - name: Package artifact
         run: |
           cd artifacts
-          gzip -c copybara > copybara-${{ matrix.platform }}.gz
-          sha256sum copybara-${{ matrix.platform }}.gz > copybara-${{ matrix.platform }}.gz.sha256
+          gzip -c copybara > copybara-linux-x64-static.gz
+          sha256sum copybara-linux-x64-static.gz > copybara-linux-x64-static.gz.sha256
 
       - uses: actions/attest-build-provenance@v2
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         with:
-          subject-path: 'artifacts/copybara-${{ matrix.platform }}.*'
+          subject-path: 'artifacts/copybara-linux-x64-static.*'
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: copybara-linux-x64-static
           path: |
-            artifacts/copybara-${{ matrix.platform }}.*
+            artifacts/copybara-linux-x64-static.*
           retention-days: 5
 
   # Create GitHub release with all artifacts
@@ -319,11 +311,12 @@ jobs:
             |----------|------|-------------|
             | Linux x64 | `copybara-linux-x64.gz` | Standard Linux binary |
             | Linux ARM64 | `copybara-linux-arm64.gz` | For ARM64 Linux (AWS Graviton, etc.) |
-            | Linux x64 Static | `copybara-linux-x64-static.gz` | Statically linked (musl) |
-            | Linux ARM64 Static | `copybara-linux-arm64-static.gz` | Statically linked (musl) |
+            | Linux x64 Static | `copybara-linux-x64-static.gz` | Statically linked (musl, portable) |
             | macOS x64 | `copybara-darwin-x64.gz` | Intel Mac |
             | macOS ARM64 | `copybara-darwin-arm64.gz` | Apple Silicon (M1/M2/M3) |
             | Windows x64 | `copybara-windows-x64.zip` | Windows binary |
+
+            > Note: ARM64 static builds not available (GraalVM limitation, see [#10018](https://github.com/oracle/graal/issues/10018))
 
             ### JAR Distribution
             | File | Description |
