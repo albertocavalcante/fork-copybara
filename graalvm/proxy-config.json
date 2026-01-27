@@ -1,0 +1,6 @@
+[
+  ["com.google.common.util.concurrent.ListenableFuture"],
+  ["java.util.concurrent.Future"],
+  ["java.lang.Runnable"],
+  ["java.util.concurrent.Callable"]
+]

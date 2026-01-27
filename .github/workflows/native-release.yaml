@@ -1,0 +1,354 @@
+name: Native Image Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v20250126-alberto.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  GRAALVM_VERSION: '21'
+  GRAALVM_DISTRIBUTION: 'graalvm-community'
+
+jobs:
+  # Build JAR first (needed for tracing agent if we want to regenerate configs)
+  build-jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.9.1
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}
+          repository-cache: true
+
+      - name: Get version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build JAR
+        run: |
+          bazel build //java/com/google/copybara:copybara_deploy.jar \
+            --stamp --embed_label ${{ steps.version.outputs.version }}
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: copybara-jar
+          path: bazel-bin/java/com/google/copybara/copybara_deploy.jar
+          retention-days: 5
+
+  # Generate native binaries for each platform
+  build-native:
+    needs: build-jar
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+            artifact: copybara-linux-x64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            artifact: copybara-linux-arm64
+          - os: macos-14
+            platform: darwin-arm64
+            artifact: copybara-darwin-arm64
+          - os: macos-13
+            platform: darwin-x64
+            artifact: copybara-darwin-x64
+          - os: windows-latest
+            platform: windows-x64
+            artifact: copybara-windows-x64
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: copybara-jar
+          path: jar/
+
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: ${{ env.GRAALVM_VERSION }}
+          distribution: ${{ env.GRAALVM_DISTRIBUTION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build native image (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p artifacts
+          native-image \
+            --no-fallback \
+            --allow-incomplete-classpath \
+            --initialize-at-build-time=com.google.common,com.google.protobuf,com.google.gson \
+            --report-unsupported-elements-at-runtime \
+            -H:+AddAllCharsets \
+            -H:EnableURLProtocols=http,https \
+            -H:IncludeResources='.*\.sky$' \
+            -H:IncludeResources='.*\.proto$' \
+            -H:IncludeResources='.*\.properties$' \
+            -H:ReflectionConfigurationFiles=graalvm/reflect-config.json \
+            -H:ResourceConfigurationFiles=graalvm/resource-config.json \
+            -H:JNIConfigurationFiles=graalvm/jni-config.json \
+            -H:DynamicProxyConfigurationFiles=graalvm/proxy-config.json \
+            -jar jar/copybara_deploy.jar \
+            -o artifacts/copybara
+
+      - name: Build native image (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts
+          native-image `
+            --no-fallback `
+            --allow-incomplete-classpath `
+            --initialize-at-build-time=com.google.common,com.google.protobuf,com.google.gson `
+            --report-unsupported-elements-at-runtime `
+            -H:+AddAllCharsets `
+            -H:EnableURLProtocols=http,https `
+            "-H:IncludeResources=.*\.sky$" `
+            "-H:IncludeResources=.*\.proto$" `
+            "-H:IncludeResources=.*\.properties$" `
+            -H:ReflectionConfigurationFiles=graalvm/reflect-config.json `
+            -H:ResourceConfigurationFiles=graalvm/resource-config.json `
+            -H:JNIConfigurationFiles=graalvm/jni-config.json `
+            -H:DynamicProxyConfigurationFiles=graalvm/proxy-config.json `
+            -jar jar/copybara_deploy.jar `
+            -o artifacts/copybara
+
+      - name: Package artifact (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          cd artifacts
+          gzip -c copybara > copybara-${{ matrix.platform }}.gz
+          sha256sum copybara-${{ matrix.platform }}.gz > copybara-${{ matrix.platform }}.gz.sha256
+
+      - name: Package artifact (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cd artifacts
+          Compress-Archive -Path copybara.exe -DestinationPath copybara-${{ matrix.platform }}.zip
+          (Get-FileHash -Algorithm SHA256 copybara-${{ matrix.platform }}.zip).Hash.ToLower() + "  copybara-${{ matrix.platform }}.zip" | Out-File -Encoding ascii copybara-${{ matrix.platform }}.zip.sha256
+
+      - uses: actions/attest-build-provenance@v2
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        with:
+          subject-path: 'artifacts/copybara-${{ matrix.platform }}.*'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            artifacts/copybara-${{ matrix.platform }}.*
+          retention-days: 5
+
+  # Build static Linux binaries (musl)
+  build-native-static:
+    needs: build-jar
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64-static
+            artifact: copybara-linux-x64-static
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64-static
+            artifact: copybara-linux-arm64-static
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: copybara-jar
+          path: jar/
+
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: ${{ env.GRAALVM_VERSION }}
+          distribution: ${{ env.GRAALVM_DISTRIBUTION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build static native image
+        run: |
+          mkdir -p artifacts
+          native-image \
+            --static \
+            --libc=musl \
+            --no-fallback \
+            --allow-incomplete-classpath \
+            --initialize-at-build-time=com.google.common,com.google.protobuf,com.google.gson \
+            --report-unsupported-elements-at-runtime \
+            -H:+AddAllCharsets \
+            -H:EnableURLProtocols=http,https \
+            -H:IncludeResources='.*\.sky$' \
+            -H:IncludeResources='.*\.proto$' \
+            -H:IncludeResources='.*\.properties$' \
+            -H:ReflectionConfigurationFiles=graalvm/reflect-config.json \
+            -H:ResourceConfigurationFiles=graalvm/resource-config.json \
+            -H:JNIConfigurationFiles=graalvm/jni-config.json \
+            -H:DynamicProxyConfigurationFiles=graalvm/proxy-config.json \
+            -jar jar/copybara_deploy.jar \
+            -o artifacts/copybara
+
+      - name: Package artifact
+        run: |
+          cd artifacts
+          gzip -c copybara > copybara-${{ matrix.platform }}.gz
+          sha256sum copybara-${{ matrix.platform }}.gz > copybara-${{ matrix.platform }}.gz.sha256
+
+      - uses: actions/attest-build-provenance@v2
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        with:
+          subject-path: 'artifacts/copybara-${{ matrix.platform }}.*'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            artifacts/copybara-${{ matrix.platform }}.*
+          retention-days: 5
+
+  # Create GitHub release with all artifacts
+  release:
+    needs: [build-jar, build-native, build-native-static]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+          merge-multiple: false
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release
+          # Copy JAR
+          cp artifacts/copybara-jar/copybara_deploy.jar release/
+          sha256sum release/copybara_deploy.jar > release/copybara_deploy.jar.sha256
+          # Copy native binaries
+          find artifacts -name "copybara-*.gz" -exec cp {} release/ \;
+          find artifacts -name "copybara-*.zip" -exec cp {} release/ \;
+          find artifacts -name "*.sha256" -exec cp {} release/ \;
+          ls -la release/
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Release ${{ steps.version.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(steps.version.outputs.version, 'alberto') }}
+          generate_release_notes: true
+          files: |
+            release/*
+          body: |
+            ## Copybara Native Release ${{ steps.version.outputs.version }}
+
+            ### Native Binaries (GraalVM Native Image)
+
+            | Platform | File | Description |
+            |----------|------|-------------|
+            | Linux x64 | `copybara-linux-x64.gz` | Standard Linux binary |
+            | Linux ARM64 | `copybara-linux-arm64.gz` | For ARM64 Linux (AWS Graviton, etc.) |
+            | Linux x64 Static | `copybara-linux-x64-static.gz` | Statically linked (musl) |
+            | Linux ARM64 Static | `copybara-linux-arm64-static.gz` | Statically linked (musl) |
+            | macOS x64 | `copybara-darwin-x64.gz` | Intel Mac |
+            | macOS ARM64 | `copybara-darwin-arm64.gz` | Apple Silicon (M1/M2/M3) |
+            | Windows x64 | `copybara-windows-x64.zip` | Windows binary |
+
+            ### JAR Distribution
+            | File | Description |
+            |------|-------------|
+            | `copybara_deploy.jar` | Fat JAR (requires JDK 21+) |
+
+            ### Installation
+
+            **macOS/Linux:**
+            ```bash
+            # Download and extract (example for macOS ARM64)
+            curl -fLo copybara.gz https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/copybara-darwin-arm64.gz
+            gunzip copybara.gz
+            chmod +x copybara
+            sudo mv copybara /usr/local/bin/
+
+            # Verify
+            copybara --version
+            ```
+
+            **Windows:**
+            ```powershell
+            # Download and extract
+            Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/copybara-windows-x64.zip" -OutFile copybara.zip
+            Expand-Archive copybara.zip -DestinationPath .
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

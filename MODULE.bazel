@@ -21,6 +21,9 @@ bazel_dep(name = "rules_pkg", version = "1.0.1")
 bazel_dep(name = "rules_python", version = "1.4.1")
 bazel_dep(name = "zstd-jni", version = "1.5.6-9")
 
+# GraalVM Native Image support
+bazel_dep(name = "rules_graalvm", version = "0.11.1")
+
 
 single_version_override(
     module_name = "rules_jvm_external",
@@ -220,3 +223,14 @@ use_repo(
 )
 
 use_repo(maven, "maven")
+
+# GraalVM toolchain setup
+gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
+gvm.graalvm(
+    name = "graalvm",
+    distribution = "ce",  # Community Edition
+    java_version = "21",
+    version = "21.0.2",
+)
+use_repo(gvm, "graalvm")
+register_toolchains("@graalvm//:jvm")

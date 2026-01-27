@@ -1,0 +1,15 @@
+{
+  "resources": {
+    "includes": [
+      {"pattern": ".*\\.sky$"},
+      {"pattern": ".*\\.bara\\.sky$"},
+      {"pattern": ".*\\.proto$"},
+      {"pattern": ".*\\.properties$"},
+      {"pattern": "META-INF/.*"},
+      {"pattern": "META-INF/services/.*"},
+      {"pattern": "com/google/copybara/.*"},
+      {"pattern": "net/starlark/.*"}
+    ]
+  },
+  "bundles": []
+}
