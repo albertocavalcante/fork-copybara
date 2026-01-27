@@ -222,28 +222,11 @@ jobs:
           java-version: ${{ env.GRAALVM_VERSION }}
           distribution: ${{ env.GRAALVM_DISTRIBUTION }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install musl and static libs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools musl-dev zlib1g-dev
-          # For arm64 runners, we need aarch64 musl
-          if [ "$(uname -m)" = "aarch64" ]; then
-            # Create wrapper that GraalVM expects
-            sudo ln -sf /usr/bin/musl-gcc /usr/bin/aarch64-linux-musl-gcc || true
-          fi
-          # Verify musl-gcc is available
-          which musl-gcc || which aarch64-linux-musl-gcc || which x86_64-linux-musl-gcc
+          native-image-musl: 'true'
 
       - name: Build static native image
         run: |
           mkdir -p artifacts
-          # Set CC for musl based on architecture
-          if [ "$(uname -m)" = "aarch64" ]; then
-            export CC=aarch64-linux-musl-gcc
-          else
-            export CC=x86_64-linux-musl-gcc
-          fi
           native-image \
             --static \
             --libc=musl \
