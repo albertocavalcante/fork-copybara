@@ -343,5 +343,90 @@ jobs:
             Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/copybara-windows-x64.zip" -OutFile copybara.zip
             Expand-Archive copybara.zip -DestinationPath .
             ```
+
+            **Homebrew:**
+            ```bash
+            brew install albertocavalcante/tap/copybara
+            ```
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Update Homebrew tap with new release
+  update-homebrew:
+    needs: release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts for checksums
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+          merge-multiple: false
+
+      - name: Get version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF#refs/tags/}"
+          fi
+          # Remove 'v' prefix for formula version
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Generate Eukia App Token
+        id: eukia
+        uses: actions/create-github-app-token@v2
+        continue-on-error: true
+        with:
+          app-id: ${{ vars.EUKIA_APP_ID }}
+          private-key: ${{ secrets.EUKIA_APP_PRIVATE_KEY }}
+          owner: albertocavalcante
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - name: Update Homebrew tap
+        if: steps.eukia.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.eukia.outputs.token }}
+        run: |
+          # Extract SHA256 from checksum files
+          SHA256_DARWIN_ARM64=$(cat artifacts/copybara-darwin-arm64/copybara-darwin-arm64.gz.sha256 | awk '{print $1}')
+          SHA256_DARWIN_X64=$(cat artifacts/copybara-darwin-x64/copybara-darwin-x64.gz.sha256 | awk '{print $1}')
+          SHA256_LINUX_ARM64=$(cat artifacts/copybara-linux-arm64/copybara-linux-arm64.gz.sha256 | awk '{print $1}')
+          SHA256_LINUX_X64=$(cat artifacts/copybara-linux-x64/copybara-linux-x64.gz.sha256 | awk '{print $1}')
+          VERSION="${{ steps.version.outputs.version }}"
+          export SHA256_DARWIN_ARM64 SHA256_DARWIN_X64 SHA256_LINUX_ARM64 SHA256_LINUX_X64 VERSION
+
+          # Generate formula from template
+          envsubst < packaging/homebrew/copybara.rb.in > copybara.rb
+
+          # Get current file SHA (needed for update)
+          CURRENT_SHA=$(gh api repos/albertocavalcante/homebrew-tap/contents/Formula/copybara.rb --jq '.sha' 2>/dev/null || echo "")
+
+          # Update formula via GitHub API
+          if [ -n "$CURRENT_SHA" ]; then
+            gh api repos/albertocavalcante/homebrew-tap/contents/Formula/copybara.rb \
+              --method PUT \
+              -f message="Update copybara to ${VERSION}" \
+              -f content="$(base64 -w0 copybara.rb)" \
+              -f sha="$CURRENT_SHA" \
+              -f "committer[name]=Eukia[bot]" \
+              -f "committer[email]=eukia[bot]@users.noreply.github.com" \
+              -f "author[name]=github-actions[bot]" \
+              -f "author[email]=github-actions[bot]@users.noreply.github.com"
+            echo "Updated homebrew-tap formula"
+          else
+            gh api repos/albertocavalcante/homebrew-tap/contents/Formula/copybara.rb \
+              --method PUT \
+              -f message="Add copybara formula v${VERSION}" \
+              -f content="$(base64 -w0 copybara.rb)" \
+              -f "committer[name]=Eukia[bot]" \
+              -f "committer[email]=eukia[bot]@users.noreply.github.com" \
+              -f "author[name]=github-actions[bot]" \
+              -f "author[email]=github-actions[bot]@users.noreply.github.com"
+            echo "Created homebrew-tap formula"
+          fi
