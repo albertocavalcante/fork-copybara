@@ -23,10 +23,10 @@ test --tool_java_runtime_version=remotejdk_21
 ################################################################################
 # Bazel 9 Compatibility
 ################################################################################
-# Enable auto-loading of rules_java and rules_cc symbols
-# Bazel 9 no longer auto-exports these; they must be loaded or auto-load enabled
+# Enable auto-loading of native rule symbols that Bazel 9 no longer exports
 # See: https://github.com/bazelbuild/bazel/issues/24235
-build --incompatible_autoload_externally=+@rules_java,+@rules_cc,+@rules_python,+@rules_shell
+#      https://blog.aspect.build/bazel-9-protobuf
+build --incompatible_autoload_externally=+@rules_java,+@rules_cc,+@rules_python,+@rules_shell,+@protobuf,+@rules_proto
 build --noincompatible_disable_autoloads_in_main_repo
 
 ################################################################################
