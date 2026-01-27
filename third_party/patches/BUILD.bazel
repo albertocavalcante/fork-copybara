@@ -1,6 +1,0 @@
-# Patches for Bazel 9 compatibility
-# See: https://github.com/grpc/grpc-java/issues/11152
-
-exports_files([
-    "grpc-java-protoinfo.patch",
-])
