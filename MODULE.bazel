@@ -21,8 +21,41 @@ bazel_dep(name = "rules_pkg", version = "1.0.1")
 bazel_dep(name = "rules_python", version = "1.4.1")
 bazel_dep(name = "zstd-jni", version = "1.5.6-9")
 
-# GraalVM Native Image support
-bazel_dep(name = "rules_graalvm", version = "0.11.1")
+# =============================================================================
+# GraalVM Native Image Support
+# =============================================================================
+#
+# STATUS: DISABLED - rules_graalvm is incompatible with Bazel 9
+#
+# Known Issues:
+#   - JavaInfo not defined (needs explicit load from @rules_java)
+#   - ctx.resolve_tools deprecated in Bazel 8+ (issue #555)
+#   - BCR version 0.11.1 is outdated, 0.11.2 not published (issue #401)
+#
+# Tracking:
+#   - https://github.com/sgammon/rules_graalvm/issues/555 (Bazel 8+ compat)
+#   - https://github.com/sgammon/rules_graalvm/issues/401 (BCR update)
+#   - https://github.com/sgammon/rules_graalvm (upstream repo)
+#
+# Current Workaround:
+#   Native image builds use GitHub Actions with graalvm/setup-graalvm action.
+#   Config files in graalvm/ directory are used by the native-image CLI.
+#
+# To re-enable when fixed:
+#   1. Uncomment bazel_dep below
+#   2. Uncomment gvm extension at bottom of file
+#   3. Uncomment native_image rules in graalvm/BUILD
+#   4. Test: bazel build //graalvm:copybara-native
+#
+# bazel_dep(name = "rules_graalvm", version = "0.11.1")
+#
+# # If BCR is still outdated, use git_override:
+# # git_override(
+# #     module_name = "rules_graalvm",
+# #     remote = "https://github.com/sgammon/rules_graalvm.git",
+# #     commit = "LATEST_COMMIT_SHA",
+# # )
+# =============================================================================
 
 
 single_version_override(
@@ -224,13 +257,18 @@ use_repo(
 
 use_repo(maven, "maven")
 
-# GraalVM toolchain setup
-gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
-gvm.graalvm(
-    name = "graalvm",
-    distribution = "ce",  # Community Edition
-    java_version = "21",
-    version = "21.0.2",
-)
-use_repo(gvm, "graalvm")
-register_toolchains("@graalvm//:jvm")
+# =============================================================================
+# GraalVM Toolchain (DISABLED - see notes above)
+# =============================================================================
+# Uncomment when rules_graalvm is fixed for Bazel 9:
+#
+# gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
+# gvm.graalvm(
+#     name = "graalvm",
+#     distribution = "ce",  # Community Edition (or "oracle" for Oracle GraalVM)
+#     java_version = "21",
+#     version = "21.0.2",
+# )
+# use_repo(gvm, "graalvm")
+# register_toolchains("@graalvm//:jvm")
+# =============================================================================
