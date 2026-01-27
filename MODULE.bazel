@@ -75,7 +75,7 @@ single_version_override(
 single_version_override(
     module_name = "grpc-java",
     patch_strip = 1,
-    patches = ["//third_party/patches:grpc-java-combined.patch"],
+    patches = ["//third_party/patches:grpc-java-protoinfo.patch"],
     version = "1.71.0",
 )
 

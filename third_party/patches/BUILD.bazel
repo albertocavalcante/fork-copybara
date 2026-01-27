@@ -2,5 +2,5 @@
 # See: https://github.com/grpc/grpc-java/issues/11152
 
 exports_files([
-    "grpc-java-combined.patch",
+    "grpc-java-protoinfo.patch",
 ])
