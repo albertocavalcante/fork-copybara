@@ -31,6 +31,22 @@
 # To build locally:
 #   bazel build //graalvm:copybara-native
 #
+# TODO(native-image): Migrate CI workflow to use Bazel native_image rules
+#   instead of invoking native-image CLI directly. This would:
+#   - Ensure consistent builds between local and CI
+#   - Leverage Bazel's caching for faster builds
+#   - Simplify the workflow (no need to download JAR artifact separately)
+#   Prerequisites:
+#   - Verify rules_graalvm works reliably on all target platforms
+#   - Add platform-specific configs (toolchains) for cross-compilation
+#   - Test static linking support via Bazel rules
+#
+# TODO(native-image): Set up automated reflection config regeneration
+#   - Add CI job to run tracing agent on test scenarios
+#   - Compare generated config with checked-in config
+#   - Alert on missing entries (potential runtime failures)
+#   See: scripts/generate-graalvm-config.sh
+#
 # =============================================================================
 
 load("@rules_graalvm//graalvm:defs.bzl", "native_image")

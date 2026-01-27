@@ -1,5 +1,15 @@
 name: Native Image Release
 
+# TODO(native-image): Migrate to Bazel-based native image builds
+# Currently this workflow:
+#   1. Builds JAR with Bazel
+#   2. Downloads JAR as artifact
+#   3. Invokes native-image CLI directly
+#
+# Future state: Use `bazel build //graalvm:copybara-native` directly
+# This would simplify the workflow and ensure consistent builds.
+# See graalvm/BUILD for tracking issues and prerequisites.
+
 on:
   push:
     tags:
