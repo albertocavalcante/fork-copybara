@@ -59,6 +59,24 @@ v{YYYYMMDD}
 
 Example: `v20260127`
 
+### Prerelease Tags
+
+Releases are automatically marked as **prerelease** if the version contains:
+- `-test`
+- `-rc`
+- `-alpha`
+- `-beta`
+
+Regular tags like `v20260127-alberto.native-image.1` are NOT prereleases - they are full releases.
+
+### Homebrew Tap Automation
+
+The CI workflow automatically updates the homebrew-tap formula when a release is created. This requires the Eukia GitHub App to be configured with:
+- `EUKIA_APP_ID` (repository variable)
+- `EUKIA_APP_PRIVATE_KEY` (repository secret)
+
+If the app is not configured, manually update `Formula/copybara.rb` in the homebrew-tap repo.
+
 ## Native Image Builds
 
 ### Reflection Config Updates
