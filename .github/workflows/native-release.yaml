@@ -21,10 +21,11 @@ on:
         required: true
         type: string
 
-# Cancel in-progress runs for the same ref
+# Serialize runs for the same ref
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a running build or release; queue runs for the same ref instead.
+  cancel-in-progress: false
 
 # Least privilege: nothing by default; each job declares what it needs.
 permissions: {}
@@ -342,20 +343,41 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: copybara-*
           path: artifacts/
-          merge-multiple: false
+          merge-multiple: true
 
       - name: Prepare release assets
         run: |
+          set -euo pipefail
           mkdir -p release
-          # Copy JAR
-          cp artifacts/copybara-jar/copybara_deploy.jar release/
+          # Artifacts are merged flat: JAR, native archives and their checksums
+          cp artifacts/* release/
           sha256sum release/copybara_deploy.jar > release/copybara_deploy.jar.sha256
-          # Copy native binaries
-          find artifacts -name "copybara-*.gz" -exec cp {} release/ \;
-          find artifacts -name "copybara-*.zip" -exec cp {} release/ \;
-          find artifacts -name "*.sha256" -exec cp {} release/ \;
           ls -la release/
+
+          # The release must contain exactly this set of assets
+          expected=$(cat <<'LIST'
+          copybara-darwin-arm64.gz
+          copybara-darwin-arm64.gz.sha256
+          copybara-linux-arm64.gz
+          copybara-linux-arm64.gz.sha256
+          copybara-linux-x64-static.gz
+          copybara-linux-x64-static.gz.sha256
+          copybara-linux-x64.gz
+          copybara-linux-x64.gz.sha256
+          copybara-windows-x64.zip
+          copybara-windows-x64.zip.sha256
+          copybara_deploy.jar
+          copybara_deploy.jar.sha256
+          LIST
+          )
+          actual=$(cd release && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+          if [[ "$actual" != "$(LC_ALL=C sort <<<"$expected")" ]]; then
+            echo "::error::Release assets differ from the expected set"
+            diff <(LC_ALL=C sort <<<"$expected") <(printf '%s\n' "$actual") || true
+            exit 1
+          fi
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
@@ -437,8 +459,9 @@ jobs:
       - name: Download release artifacts for checksums
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: copybara-*
           path: artifacts/
-          merge-multiple: false
+          merge-multiple: true
 
       - name: Get version
         id: version
@@ -460,9 +483,22 @@ jobs:
           fi
           # Remove 'v' prefix for formula version
           echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
+          # Only stable tags (no '-' suffix) update the tap
+          if [[ "$VERSION" == *-* ]]; then
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip tap update for prerelease
+        if: steps.version.outputs.stable != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: echo "Skipping homebrew-tap update because $VERSION is a prerelease or test tag"
 
       - name: Generate Eukia App Token
         id: eukia
+        if: steps.version.outputs.stable == 'true'
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ vars.EUKIA_APP_ID }}
@@ -472,6 +508,7 @@ jobs:
           permission-contents: write
 
       - name: Update Homebrew tap
+        if: steps.version.outputs.stable == 'true'
         env:
           GH_TOKEN: ${{ steps.eukia.outputs.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -487,9 +524,9 @@ jobs:
             exit 1
           fi
           # Extract SHA256 from checksum files
-          SHA256_DARWIN_ARM64=$(awk '{print $1}' artifacts/copybara-darwin-arm64/copybara-darwin-arm64.gz.sha256)
-          SHA256_LINUX_ARM64=$(awk '{print $1}' artifacts/copybara-linux-arm64/copybara-linux-arm64.gz.sha256)
-          SHA256_LINUX_X64=$(awk '{print $1}' artifacts/copybara-linux-x64/copybara-linux-x64.gz.sha256)
+          SHA256_DARWIN_ARM64=$(awk '{print $1}' artifacts/copybara-darwin-arm64.gz.sha256)
+          SHA256_LINUX_ARM64=$(awk '{print $1}' artifacts/copybara-linux-arm64.gz.sha256)
+          SHA256_LINUX_X64=$(awk '{print $1}' artifacts/copybara-linux-x64.gz.sha256)
           export SHA256_DARWIN_ARM64 SHA256_LINUX_ARM64 SHA256_LINUX_X64 VERSION
 
           # Generate formula from template
