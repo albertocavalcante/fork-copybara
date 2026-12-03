@@ -26,10 +26,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+# Least privilege: nothing by default; each job declares what it needs.
+permissions: {}
 
 env:
   GRAALVM_VERSION: "23"
@@ -41,20 +39,23 @@ jobs:
   build-jar:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: "temurin"
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Setup Bazel
-        uses: bazel-contrib/setup-bazel@0.14.0
+        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}
@@ -62,20 +63,33 @@ jobs:
 
       - name: Get version
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
           else
-            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            VERSION="$REF_NAME"
           fi
+          # Shape: vYYYYMMDD with an optional -author.branch[.seq] suffix
+          if [[ ! "$VERSION" =~ ^v[0-9]{8}(-[A-Za-z0-9]+(\.[A-Za-z0-9-]+)*)?$ ]]; then
+            echo "::error::Invalid version: refusing to continue"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build JAR
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           bazel build //java/com/google/copybara:copybara_deploy.jar \
-            --stamp --embed_label ${{ steps.version.outputs.version }}
+            --stamp --embed_label "$VERSION"
 
       - name: Upload JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: copybara-jar
           path: bazel-bin/java/com/google/copybara/copybara_deploy.jar
@@ -86,6 +100,8 @@ jobs:
     needs: build-jar
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -105,18 +121,19 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Download JAR
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: copybara-jar
           path: jar/
 
       - name: Setup GraalVM
-        uses: graalvm/setup-graalvm@v1
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           java-version: ${{ env.GRAALVM_VERSION }}
           distribution: ${{ env.GRAALVM_DISTRIBUTION }}
@@ -125,12 +142,23 @@ jobs:
       - name: Get version
         id: version
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
           else
-            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            VERSION="$REF_NAME"
           fi
+          # Shape: vYYYYMMDD with an optional -author.branch[.seq] suffix
+          if [[ ! "$VERSION" =~ ^v[0-9]{8}(-[A-Za-z0-9]+(\.[A-Za-z0-9-]+)*)?$ ]]; then
+            echo "::error::Invalid version: refusing to continue"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build native image (Unix)
         if: runner.os != 'Windows'
@@ -177,31 +205,30 @@ jobs:
 
       - name: Package artifact (Unix)
         if: runner.os != 'Windows'
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           cd artifacts
-          gzip -c copybara > copybara-${{ matrix.platform }}.gz
+          gzip -c copybara > "copybara-${PLATFORM}.gz"
           if command -v sha256sum &> /dev/null; then
-            sha256sum copybara-${{ matrix.platform }}.gz > copybara-${{ matrix.platform }}.gz.sha256
+            sha256sum "copybara-${PLATFORM}.gz" > "copybara-${PLATFORM}.gz.sha256"
           else
-            shasum -a 256 copybara-${{ matrix.platform }}.gz > copybara-${{ matrix.platform }}.gz.sha256
+            shasum -a 256 "copybara-${PLATFORM}.gz" > "copybara-${PLATFORM}.gz.sha256"
           fi
 
       - name: Package artifact (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           cd artifacts
-          Compress-Archive -Path copybara.exe -DestinationPath copybara-${{ matrix.platform }}.zip
-          (Get-FileHash -Algorithm SHA256 copybara-${{ matrix.platform }}.zip).Hash.ToLower() + "  copybara-${{ matrix.platform }}.zip" | Out-File -Encoding ascii copybara-${{ matrix.platform }}.zip.sha256
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-        with:
-          subject-path: "artifacts/copybara-${{ matrix.platform }}.*"
+          $zip = "copybara-$env:PLATFORM.zip"
+          Compress-Archive -Path copybara.exe -DestinationPath $zip
+          (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower() + "  $zip" | Out-File -Encoding ascii "$zip.sha256"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -215,21 +242,24 @@ jobs:
     needs: build-jar
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Download JAR
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: copybara-jar
           path: jar/
 
       - name: Setup GraalVM with musl
-        uses: graalvm/setup-graalvm@v1
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           java-version: ${{ env.GRAALVM_VERSION }}
           distribution: ${{ env.GRAALVM_DISTRIBUTION }}
@@ -264,14 +294,8 @@ jobs:
           gzip -c copybara > copybara-linux-x64-static.gz
           sha256sum copybara-linux-x64-static.gz > copybara-linux-x64-static.gz.sha256
 
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-        with:
-          subject-path: "artifacts/copybara-linux-x64-static.*"
-
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: copybara-linux-x64-static
           path: |
@@ -283,21 +307,40 @@ jobs:
     needs: [build-jar, build-native, build-native-static]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Only job with write, id-token and attestation permissions; restores no caches.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Get version
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
           else
-            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            VERSION="$REF_NAME"
           fi
+          # Shape: vYYYYMMDD with an optional -author.branch[.seq] suffix
+          if [[ ! "$VERSION" =~ ^v[0-9]{8}(-[A-Za-z0-9]+(\.[A-Za-z0-9-]+)*)?$ ]]; then
+            echo "::error::Invalid version: refusing to continue"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts/
           merge-multiple: false
@@ -314,8 +357,13 @@ jobs:
           find artifacts -name "*.sha256" -exec cp {} release/ \;
           ls -la release/
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: "release/*"
+
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: Release ${{ steps.version.outputs.version }}
@@ -377,32 +425,45 @@ jobs:
     needs: release
     runs-on: ubuntu-24.04
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Download release artifacts for checksums
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts/
           merge-multiple: false
 
       - name: Get version
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
           else
-            VERSION="${GITHUB_REF#refs/tags/}"
+            VERSION="$REF_NAME"
+          fi
+          # Shape: vYYYYMMDD with an optional -author.branch[.seq] suffix
+          if [[ ! "$VERSION" =~ ^v[0-9]{8}(-[A-Za-z0-9]+(\.[A-Za-z0-9-]+)*)?$ ]]; then
+            echo "::error::Invalid version: refusing to continue"
+            exit 1
           fi
           # Remove 'v' prefix for formula version
-          VERSION="${VERSION#v}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Generate Eukia App Token
         id: eukia
-        uses: actions/create-github-app-token@v2
-        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ vars.EUKIA_APP_ID }}
           private-key: ${{ secrets.EUKIA_APP_PRIVATE_KEY }}
@@ -411,15 +472,24 @@ jobs:
           permission-contents: write
 
       - name: Update Homebrew tap
-        if: steps.eukia.outcome == 'success'
         env:
           GH_TOKEN: ${{ steps.eukia.outputs.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
+          # Fail loudly rather than skipping the tap update silently
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Eukia App token is missing; cannot update homebrew-tap"
+            exit 1
+          fi
+          if [[ ! -f packaging/homebrew/copybara.rb.in ]]; then
+            echo "::error::Formula template packaging/homebrew/copybara.rb.in is missing"
+            exit 1
+          fi
           # Extract SHA256 from checksum files
-          SHA256_DARWIN_ARM64=$(cat artifacts/copybara-darwin-arm64/copybara-darwin-arm64.gz.sha256 | awk '{print $1}')
-          SHA256_LINUX_ARM64=$(cat artifacts/copybara-linux-arm64/copybara-linux-arm64.gz.sha256 | awk '{print $1}')
-          SHA256_LINUX_X64=$(cat artifacts/copybara-linux-x64/copybara-linux-x64.gz.sha256 | awk '{print $1}')
-          VERSION="${{ steps.version.outputs.version }}"
+          SHA256_DARWIN_ARM64=$(awk '{print $1}' artifacts/copybara-darwin-arm64/copybara-darwin-arm64.gz.sha256)
+          SHA256_LINUX_ARM64=$(awk '{print $1}' artifacts/copybara-linux-arm64/copybara-linux-arm64.gz.sha256)
+          SHA256_LINUX_X64=$(awk '{print $1}' artifacts/copybara-linux-x64/copybara-linux-x64.gz.sha256)
           export SHA256_DARWIN_ARM64 SHA256_LINUX_ARM64 SHA256_LINUX_X64 VERSION
 
           # Generate formula from template
